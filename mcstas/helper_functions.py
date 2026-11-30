@@ -1,7 +1,16 @@
-import numpy as np
 from scipy.stats import norm
 import copy
 
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+
+from matplotlib.axes import Axes
+from matplotlib.image import AxesImage
+from matplotlib.colors import LogNorm
+from matplotlib.widgets import Slider
+
+from psd_tof import PSD_TOF
 
 class PlotHelper:
     """Class helper for comparison plots of two datasets for one 2D detector"""
@@ -324,3 +333,659 @@ class ComparePlots:
                     (0.5, 1.1),
                     xycoords="axes fraction",
                 )
+
+
+def stat(data):
+    """This function calculates the mean and standard deviation of the values along x and y axes on 2D rectangular detectors.
+    data   : numpy 2d array
+    return : (mean_x, mean_y, std_x, std_y)
+
+    McStasScript detector data should be transposed first
+    """
+
+    if len(data.shape) != 2:
+        raise RuntimeError("wrong number of dimensions")
+
+    def vv(data, axis):
+        # array with the bin indexes
+        x = np.array(range(0, data.T.shape[axis]))
+
+        # cumulative weights along one axis
+        w = np.sum(data, axis=axis)
+
+        sumw = np.sum(w)
+        if sumw != 0:
+            sumwx = np.sum(x * w)
+            sumwx2 = np.sum(x * x * w)
+            m = sumwx / sumw
+            std = sumwx2 / sumw - m * m
+        else:
+            m = 0
+            std = 0
+        return (m, np.sqrt(std))
+
+    mx, stdx = vv(data, 0)
+    my, stdy = vv(data, 1)
+
+    return (mx, my, stdx, stdy)
+
+
+def _save_fig(fig: plt.Figure, path: Path | str):
+    """
+    Save the figure.
+    """
+    if not isinstance(path, (Path, str)):
+        raise TypeError(f"Expected type pathlib.Path or str, received '{type(path)}'.")
+
+    fig.savefig(path, dpi=200, bbox_inches="tight")
+    print(f"Figure saved: {Path(path).resolve()}")
+
+
+def _set_fig_log_scale(fig: plt.Figure) -> plt.Figure:
+    """Apply logarithmic color scaling to all image plots in a figure."""
+    cmap_bad = "black"
+
+    for ax in fig.axes:
+        for im in ax.images:
+            data = np.ma.masked_less_equal(im.get_array(), 0)
+            positive = data.compressed()
+
+            if positive.size == 0:
+                raise ValueError("Image contains no positive values.")
+
+            im.set_data(data)
+            im.set_norm(LogNorm(
+                vmin=positive.min(),
+                vmax=positive.max(),
+            ))
+
+            cmap = im.get_cmap().copy()
+            cmap.set_bad(cmap_bad)
+            im.set_cmap(cmap)
+
+    return fig
+
+def _set_colobar(fig: plt.Figure, im: AxesImage, ax: Axes):
+    """
+    Colorbar in a separate inset axis
+    """
+    cax = ax.inset_axes([1.02, 0, 0.04, 1])
+    fig.colorbar(im, cax=cax)
+
+
+def _get_monitor_data(monitor: dict):
+    """
+    Extract the intensity, error and ncount arrays.
+    """
+    intensity = monitor["Intensity"]
+    error = monitor["Error"]
+    ncount = monitor["Ncount"]
+
+    if not (intensity.shape == error.shape == ncount.shape):
+        raise ValueError("Intensity, Error and Ncount must have the same shape.")
+
+    return intensity, error, ncount
+
+
+def _finalize_figure(
+    fig: plt.Figure,
+    *,
+    show: bool,
+    save: Path | str | None,
+    log_scale: bool,
+) -> plt.Figure:
+
+    if log_scale:
+        _set_fig_log_scale(fig)
+
+    if save is not None:
+        _save_fig(fig, save)
+
+    if show:
+        plt.show()
+
+    return fig
+
+
+def _calculate_statistics(
+    data: np.ndarray,
+    coordinates: np.ndarray,
+) -> tuple[float, float]:
+    """
+    Calculate intensity-weighted mean and standard deviation.
+    """
+    weights = np.abs(data)
+    total = np.sum(weights)
+
+    if total == 0:
+        return np.nan, np.nan
+
+    mean = np.sum(coordinates * weights) / total
+    std = np.sqrt(np.sum(weights * (coordinates - mean)**2) / total)
+
+    return mean, std
+
+def _normalize_intensity(i, e):
+    """
+    Normalize intensity and propagate normalization uncertainty
+    """
+    total = np.sum(e)
+
+    if total <= 0:
+        raise ValueError("Total integrated intensity must be positive.")
+
+    p = e / total
+    variance = e**2
+    total_variance = np.sum(variance)
+
+    normalized_variance = (
+        (1 - p)**2 * variance
+        + p**2 * (total_variance - variance)
+    ) / total**2
+
+    return p, np.sqrt(normalized_variance)
+
+
+def _plot_1d_distribution(
+    ax: plt.Axes,
+    data: np.ndarray,
+    error: np.ndarray,
+    bins: np.ndarray,
+    *,
+    log_scale: bool,
+    orientation: str = "horizontal",
+) -> None:
+    """
+    Plot a 1D distribution with error bars and statistics.
+    """
+    if len(bins) > 1:
+        bin_size = (bins[-1] - bins[0]) / (len(bins)-1)
+    else:
+        raise RuntimeError("Number of bins must be strictly greater than 1.")
+
+    mean, std = _calculate_statistics(data, bins + bin_size / 2)
+
+    horizontal = orientation == "horizontal"
+
+    ax.errorbar(
+        bins + bin_size / 2 if horizontal else data,
+        data if horizontal else bins + bin_size / 2,
+        yerr=error if horizontal else None,
+        xerr=None if horizontal else error,
+        fmt=".",
+        capsize=2,
+        color="blue",
+    )
+
+    if horizontal:
+        ax.axvline(mean, color="red", linestyle="--")
+        ax.axvspan(mean - std, mean + std, color="red", alpha=0.15)
+        if log_scale: ax.set_yscale("log")
+    else:
+        ax.axhline(mean, color="red", linestyle="--")
+        ax.axhspan(mean - std, mean + std, color="red", alpha=0.15)
+        if log_scale: ax.set_xscale("log")
+
+    ax.text(
+        0.98 if horizontal else 0.02,
+        0.95,
+        f"Mean = {mean:.2f}\nStd = {std:.2f}",
+        transform=ax.transAxes,
+        ha="right" if horizontal else "left",
+        va="top",
+        bbox=dict(facecolor="white", alpha=0.85),
+    )
+
+    ax.set(
+        xlabel="Intensity" if not horizontal else "",
+        ylabel="" if not horizontal else "Intensity",
+    )
+
+    ax.grid(alpha=0.3)
+
+def _plot_1d_helper(
+    ax,
+    intensity: np.ndarray,
+    error: np.ndarray,
+    axis: int,
+    axis_lim: tuple[float, float],
+    log_scale: bool,
+    orientation: str
+):
+    distribution = np.sum(intensity, axis=axis)
+    error = np.sqrt(np.sum(error**2, axis=axis))
+
+    lb, ub = axis_lim
+
+    bins = np.linspace(lb, ub, len(distribution), endpoint=False)
+
+    _plot_1d_distribution(
+        ax,
+        distribution,
+        error,
+        bins,
+        log_scale=log_scale,
+        orientation=orientation,
+    )
+
+
+def plot_2d_monitor(
+    monitor: dict,
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+    marginals: bool = True,
+) -> plt.Figure:
+    """
+    Fig from a McStasScript Monitor_nd 2D (x, y) monitor in 2D.
+        
+    In: 
+    - monitor: Monitor data, a dict with 3 entries: 'Intensity', 'Error', 'Ncount'.
+    Each of them is a 2D Numpy array of shape (n_bins_x, n_bins_y).
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+    - marginals: Add x and y projections if True.
+    
+    Out:
+    - fig: A Matplotlib figure
+    """ 
+    intensity, error, ncount = _get_monitor_data(monitor)
+    ny, nx = intensity.shape
+
+    fig, ax_2d = plt.subplots()
+    ax_2d.set_xlabel("x")
+    ax_2d.set_ylabel("y")
+
+    # Main 2D plot
+    im = ax_2d.imshow(
+        intensity,
+        origin="lower",
+        aspect="auto", # must be auto if the window is resized
+        interpolation="nearest",
+        cmap="inferno",
+        extent=(0, nx, 0, ny),
+        vmin=np.nanmin(intensity),
+        vmax=np.nanmax(intensity) if np.nanmax(intensity) > 0 else 1.0,
+    )
+
+    _set_colobar(fig, im, ax_2d)
+
+    # 1D projections
+    if marginals:
+        gs = fig.add_gridspec(
+            2, 2,
+            width_ratios=[1, 4],
+            height_ratios=[1, 4],
+            wspace=0.05,
+            hspace=0.05,
+        )
+
+        ax_2d.set_subplotspec(gs[1, 1])
+
+        # Y distribution (left)
+        ax_y = fig.add_subplot(gs[1, 0], sharey=ax_2d)
+        ax_y.invert_xaxis()
+        ax_y.tick_params(labelleft=False)
+
+        _plot_1d_helper(
+            ax_y,
+            intensity,
+            error,
+            axis=1,
+            axis_lim=(0, ny),
+            log_scale=log_scale,
+            orientation="vertical",
+        )
+
+        # X distribution (top)
+        ax_x = fig.add_subplot(gs[0, 1], sharex=ax_2d)
+        ax_x.tick_params(labelbottom=False)
+
+        _plot_1d_helper(
+            ax_x,
+            intensity,
+            error,
+            axis=0,
+            axis_lim=(0, nx),
+            log_scale=log_scale,
+            orientation="horizontal",
+        )
+
+    _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
+
+    return fig
+
+
+def plot_tof(
+    psd_tof: PSD_TOF,
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+) -> plt.Figure:
+    """
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over x and y.
+        
+    In: 
+    - psd_tof: PSD_TOF instance.
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+    
+    Out:
+    - fig: A Matplotlib figure
+    """ 
+    monitor = psd_tof.get_dict()
+    intensity, error, ncount = _get_monitor_data(monitor)
+
+    n = intensity.ndim
+    # Sum over both spatial dimensions to get the TOF distribution
+    intensity = np.sum(intensity, axis=tuple(range(0, n-1)))
+    error = np.sqrt(np.sum(error**2, axis=tuple(range(0, n-1))))
+
+    bins = np.arange(0, intensity.shape[0])
+
+    fig, ax = plt.subplots()
+
+    _plot_1d_distribution(
+        ax,
+        intensity,
+        error,
+        bins,
+        log_scale=None,
+        orientation="horizontal",
+    )
+
+    _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
+
+    return fig
+
+
+def compare_tof(
+    psd_tof1: PSD_TOF,
+    psd_tof2: PSD_TOF,
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+) -> plt.Figure:
+
+    monitor1 = psd_tof1.get_dict()
+    monitor2 = psd_tof2.get_dict()
+
+    i1, e1, _ = _get_monitor_data(monitor1)
+    i2, e2, _ = _get_monitor_data(monitor2)
+
+    if i1.shape != i2.shape:
+        raise ValueError("PSD_TOF must contain arrays with identical shapes.")
+
+    i1, e1 = _normalize_intensity(i1, e1)
+    i2, e2 = _normalize_intensity(i2, e2)
+
+    # Difference and propagated uncertainty
+    difference = i1 - i2
+    error = np.sqrt(e1**2 + e2**2)
+
+    fig = plot_tof(
+        PSD_TOF(difference, error, np.zeros_like(difference)),
+        show=show,
+        save=save,
+        log_scale=False,
+    )
+
+    return fig
+
+
+def plot_psd_tof(
+    psd_tof: PSD_TOF,
+    *,
+    ti: int,
+    tf: int | None = None,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+    marginals: bool = True,
+) -> plt.Figure: 
+    """
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over the time frame ti to tf.
+        
+    In: 
+    - psd_tof: PSD_TOF instance.
+    - ti: Index of the first time frame used.
+    - tf: Index of the first time frame not used (ti:tf).
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+    - marginals: Add x and y projections if True.
+    
+    Out:
+    - fig: A Matplotlib figure
+    """ 
+    monitor = psd_tof.get_dict()
+    intensity, error, ncount = _get_monitor_data(monitor)
+
+    monitor = {
+        # Sum over time window
+        key: np.sum(array[:,:,ti:tf], axis=2)
+        for key, array in zip(
+            ["Intensity", "Error", "Ncount"],
+            [intensity, error, ncount],
+        )
+    }
+
+    fig = plot_2d_monitor(
+        monitor,
+        show=show,
+        save=save,
+        log_scale=log_scale,
+        marginals=marginals,
+    )
+
+    return fig
+
+
+def compare_psd_tof(
+    psd_tof1: PSD_TOF,
+    psd_tof2: PSD_TOF,
+    *,
+    ti: int = 0,
+    tf: int | None = None,
+    show: bool = True,
+    save: Path | str | None = None,
+) -> plt.Figure:
+
+    monitor1 = psd_tof1.get_dict()
+    monitor2 = psd_tof2.get_dict()
+
+    i1, e1, _ = _get_monitor_data(monitor1)
+    i2, e2, _ = _get_monitor_data(monitor2)
+
+    if i1.shape != i2.shape:
+        raise ValueError("PSD_TOF must contain arrays with identical shapes.")
+
+    i1, e1 = _normalize_intensity(i1, e1)
+    i2, e2 = _normalize_intensity(i2, e2)
+
+    # Difference and propagated uncertainty
+    difference = i1 - i2
+    error = np.sqrt(e1**2 + e2**2)
+
+    fig = plot_psd_tof(
+        PSD_TOF(difference, error, np.zeros_like(difference)),
+        ti=ti,
+        tf=tf,
+        show=show,
+        save=save,
+        log_scale=False,
+    )
+
+    return fig
+
+
+def plot_spherical_monitor_2d(
+    monitor: dict,
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+    marginals: bool = True,
+) -> plt.Figure:
+    """
+    Fig from a McStasScript Monitor_nd spherical (theta, phi) monitor in 2D.
+    McStas:
+    - theta: x/z
+    - phi: y/z
+
+    In:
+    - monitor: Monitor data, a dict with 3 entries: 'Intensity', 'Error', 'Ncount'.
+    Each of them is a 2D Numpy array of shape (n_bins_phi, n_bins_theta).
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+    - marginals: Add x and y projections if True.
+
+    Out:
+    - fig: A Matplotlib figure
+    """
+    theta_lim = (-180.0, 180.0)
+    phi_lim = (-90.0, 90.0)
+    extent = [theta_lim[0], theta_lim[1], phi_lim[0], phi_lim[1]]
+
+    intensity, error, ncount = _get_monitor_data(monitor)
+
+    fig, ax_2d = plt.subplots()
+
+    ax_2d.set_xlabel("theta [deg]")
+    ax_2d.set_ylabel("phi [deg]")
+    ax_2d.set_xlim(*theta_lim)
+    ax_2d.set_ylim(*phi_lim)
+
+    # Main 2D plot
+    im = ax_2d.imshow(
+        intensity,
+        origin="lower",
+        aspect="auto", # must be auto if the window is resized
+        interpolation="nearest",
+        cmap="inferno",
+        extent=extent,
+    )
+
+    _set_colobar(fig, im, ax_2d)
+
+    # 1D projections
+    if marginals:
+        gs = fig.add_gridspec(
+            2, 2,
+            width_ratios=[1, 4],
+            height_ratios=[1, 4],
+            wspace=0.05,
+            hspace=0.05
+        )
+
+        ax_2d.set_subplotspec(gs[1, 1])
+
+        # Phi distribution (left)
+        ax_y = fig.add_subplot(gs[1, 0], sharey=ax_2d)
+        ax_y.invert_xaxis()
+        if log_scale: ax_y.set_xscale("log")
+        ax_y.tick_params(labelleft=False)
+
+        _plot_1d_helper(
+            ax_y,
+            intensity,
+            error,
+            axis=1,
+            axis_lim=phi_lim,
+            orientation="vertical",
+            log_scale=log_scale,
+        )
+
+        # Theta distribution (top)
+        ax_x = fig.add_subplot(gs[0, 1], sharex=ax_2d)
+        if log_scale: ax_x.set_yscale("log")
+        ax_x.tick_params(labelbottom=False)
+
+        _plot_1d_helper(
+            ax_x,
+            intensity,
+            error,
+            axis=0,
+            axis_lim=theta_lim,
+            orientation="horizontal",
+            log_scale=log_scale,
+        )
+
+    _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
+
+    return fig
+
+
+def plot_spherical_monitor_3d(
+    monitor: dict,
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+) -> plt.Figure:
+    """
+    Fig from a McStasScript Monitor_nd spherical (theta, phi) monitor in 3D.
+    McStas:
+    - theta: x/z
+    - phi: y/z
+
+    In:
+    - monitor: Monitor data, a dict with 3 entries: 'Intensity', 'Error', 'Ncount'.
+    Each of them is a 2D Numpy array of shape (n_bins_phi, n_bins_theta).
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+
+    Out:
+    - fig: A Matplotlib figure
+    """
+    theta_lim = (-180.0, 180.0)
+    phi_lim = (-90.0, 90.0)
+    extent = [theta_lim[0], theta_lim[1], phi_lim[0], phi_lim[1]]
+
+    intensity, error, ncount = _get_monitor_data(monitor)
+    data = intensity
+    n_bins_phi, n_bins_theta = data.shape
+
+    theta = np.linspace(-180, 180, n_bins_theta, endpoint=False)
+    phi = np.linspace(-90, 90, n_bins_phi, endpoint=False)
+
+    theta, phi = np.meshgrid(np.deg2rad(theta), np.deg2rad(phi))
+
+    x = np.cos(phi) * np.sin(theta)
+    y = np.sin(phi)
+    z = np.cos(theta) * np.cos(phi)
+
+    fig = plt.figure()
+
+    ax = fig.add_subplot(projection="3d")
+
+    im = ax.plot_surface(
+        x, y, z,
+        facecolors=plt.cm.inferno(
+            plt.Normalize(vmin=np.nanmin(data), vmax=np.nanmax(data))(data)
+        ),
+        rstride=1,
+        cstride=1,
+        shade=False,
+    )
+
+    mappable = plt.cm.ScalarMappable(
+        cmap="inferno",
+        norm=plt.Normalize(vmin=np.nanmin(data), vmax=np.nanmax(data))
+    )
+    fig.colorbar(mappable, ax=ax, shrink=0.6, label="Intensity")
+
+    ax.set_box_aspect([1, 1, 1])
+    ax.set_xlabel("X")
+    ax.set_ylabel("Y")
+    ax.set_zlabel("Z")
+
+    _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
+
+    return fig
