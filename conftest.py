@@ -3,7 +3,8 @@ import pint
 
 ureg = pint.get_application_registry()
 
-from mcstas.helper_functions import PlotHelper, ComparePlots
+from mcstas.helper_functions import PlotHelper, ComparePlots, plot_tof, plot_psd_tof, compare_tof, compare_psd_tof, plot_2d_monitor, stat
+from mcstas.psd_tof import PSD_TOF
 from matplotlib.backends.backend_pdf import PdfPages
 import matplotlib.pyplot as plt
 

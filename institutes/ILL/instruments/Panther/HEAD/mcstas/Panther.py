@@ -692,7 +692,7 @@ class Panther(McStasInstrumentBase):
             value=0.20,
         )
         before_sample_diaphragm = mycalculator.add_component(
-            "before_sample_diaphragm", "Slit", AT=Lbsd, RELATIVE=fermi
+            "before_sample_diaphragm", "Slit", AT=Lbsd, RELATIVE=fermi,
         )
         before_sample_diaphragm.set_parameters(xwidth=bsw, yheight=bsh)
 
@@ -758,21 +758,21 @@ class Panther(McStasInstrumentBase):
             "detector_arm", "Arm", AT=0, RELATIVE=Sample_Out
         )
 
-        # collimator = mycalculator.add_component(
-        #     "collimator", "Collimator_radial", AT=[0, 0, 0], RELATIVE=detector_arm
-        # )
-        # collimator.set_parameters(  # as reported in https://doi.org/10.1051/epjconf/202227202001
-        #     radius=0.434,
-        #     length=0.2,
-        #     nchan=9 * 32 + 8,
-        #     xwidth=0,
-        #     yheight=0.587,  # 2,
-        #     theta_min=-5,
-        #     theta_max=136,
-        #     nslit=1,
-        #     roc=0.02,
-        #     verbose=0,
-        # )
+        collimator = mycalculator.add_component(
+            "collimator", "Collimator_radial", AT=[0, 0, 0], RELATIVE=detector_arm
+        )
+        collimator.set_parameters(  # as reported in https://doi.org/10.1051/epjconf/202227202001
+            radius=0.434,
+            length=0.2,
+            nchan=9 * 32 + 8,
+            xwidth=0,
+            yheight=0.587,  # 2,
+            theta_min=-5,
+            theta_max=136,
+            nslit=1,
+            roc=0.02,
+            verbose=0,
+        )
 
         # ------------------------------------------------------------
         mycalculator, detector_arm = self.add_new_section("DetectorCalc", detector_arm)
@@ -831,6 +831,12 @@ class Panther(McStasInstrumentBase):
         # if this is a separate calculator
         init_chopper_rpm(mycalculator)
 
+        if _start_from_Fermi:
+            # source -> Fermi flight; the chopper auto-phases (zero_time=2)
+            t_at_fermi = "{L}/neutron_velocity".format(L=distances["Lms"] - distances["Lcs"])
+        else:
+            t_at_fermi = "{L}/neutron_velocity + t_fermi_init_phase".format(L=distances["L1c"])
+
         if nv not in mycalculator.declare_list:
             mycalculator.add_declare_var("double", "lambda")
             mycalculator.append_initialize("lambda = sqrt(81.80421036/Ei);")
@@ -856,13 +862,14 @@ class Panther(McStasInstrumentBase):
             + "double tpu = phi_pu/360./(chopper_rpm/60.0);\n"  # nomad
             + 'printf("tpu = %.2e\\n", tpu);\n'
             + "if(twidth<=0) twidth = dtau *nt* 1e-8;\n"
-            + "if(tdelay<=0 || 1) tdelay = t_fermi_init_phase + t_elastic_peak - elp*dtau*1e-8;\n"
-            + "else tdelay -= tpu;\n"  # input in microseconds
-            + 'printf("dtau nomad = %.2f us\\n", dtau/100.0);\n'
-            + 'printf("tdelay nomad = %.2f us\\n", tdelay*1e6);'
-            + "tdelay+={L1c}/neutron_velocity;".format(
-                L1c=distances["L1c"]
-            )  # in simulation time is not nesessarely calculated from fermi
+            #+ "if(tdelay<=0 || 1) tdelay = t_fermi_init_phase + t_elastic_peak - elp*dtau*1e-8;\n"
+            #+ "else tdelay -= tpu;\n"  # input in microseconds
+            #+ 'printf("dtau nomad = %.2f us\\n", dtau/100.0);\n'
+            #+ 'printf("tdelay nomad = %.2f us\\n", tdelay*1e6);'
+            #+ "tdelay+={L1c}/neutron_velocity;".format(
+            #    L1c=distances["L1c"] if not _start_from_Fermi else 0.0
+            #)  # in simulation time is not nesessarely calculated from fermi
+            + "tdelay = {} + t_elastic_peak - elp*dtau*1e-8;\n".format(t_at_fermi)
             + 'printf("twidth sim = %.2f\\n", twidth*1e6);\n'
             + 'printf("tdelay sim = %.2f\\n", tdelay*1e6);'
             + 'printf("TOF = %.2e\\n", t_elastic_peak+{L1c}/neutron_velocity);\n'.format(
@@ -871,6 +878,11 @@ class Panther(McStasInstrumentBase):
             + 'printf("TOF sample-detector= %.2e\\n", {L}/neutron_velocity);\n'.format(
                 L=distances["Lsd"]
             )
+            +'printf("t_elastic_peak = %.6f us\\n", t_elastic_peak*1e6);\n'
+            +'printf("t_fermi_init_phase = %.6f us\\n", t_fermi_init_phase*1e6);\n'
+            +'printf("tdelay = %.6f us\\n", tdelay*1e6);\n'
+            +'printf("L1c/v = %.6f us\\n", {L1c}/neutron_velocity*1e6);\n'.format(L1c=distances["L1c"])
+            +'printf("dtau = %.6f us\\n", dtau/100.0);\n'
         )
         detector.set_parameters(
             filename='"{}"'.format(detector.name),

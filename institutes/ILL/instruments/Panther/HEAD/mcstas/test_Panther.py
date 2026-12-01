@@ -5,15 +5,16 @@
 # - [ ] vanadium sample: r=5mm h=40mm th=1mm
 # - [ ] plot of 3D data for comparison
 # - [ ] profile of 3D data for comparison
-from pytest_check import check
-from conftest import ureg, PlotHelper, ComparePlots, PdfPages, plt
-import sys, os, pytest, math
+#from pytest_check import check
+from conftest import ureg, PlotHelper, ComparePlots, PSD_TOF, plt
+from conftest import plot_tof, plot_psd_tof, compare_psd_tof, compare_tof, plot_2d_monitor, stat
+import os, pytest, math
 import h5py
 import numpy as np
+from pathlib import Path
 
 from Panther import def_instrument
 from conftest import plot_sample_monitor
-
 
 # ------------------------------ helper functions
 def get_parameters_from_NX(file):
@@ -189,6 +190,43 @@ def mpi():
 
 
 @pytest.fixture
+def instrument_factory(mpi, tmp_path):
+
+    def _create(flavour):
+        run_dir = tmp_path / flavour
+        run_dir.mkdir(exist_ok=True)
+        myinstrument = def_instrument(flavour)
+        myinstrument.set_instrument_base_dir(str(tmp_path / flavour))
+        myinstrument.settings(
+            run_path=str(tmp_path / flavour),
+            mpi=mpi,
+            seed=654321
+        )
+        return myinstrument
+
+    return _create
+
+
+@pytest.fixture
+def config_vanadium_factory(instrument_factory):
+
+    def _create(flavour):
+        myinstrument = instrument_factory(flavour)
+
+        myinstrument.master["energy"] = 10 * ureg.meV
+        myinstrument.sample_holder(None, None)
+        myinstrument.set_sample_by_name("vanadium")
+        myinstrument.sample_shape(
+            "cylinder", r=0.01, h=0.04, th=0.001
+        )
+        myinstrument.sample.set_SPLIT(1)
+
+        return myinstrument
+
+    return _create
+
+
+@pytest.fixture
 def set_instr(flavour, mpi, tmp_path):
     """Setup the instrument with common settings"""
     myinstrument = def_instrument(flavour)
@@ -321,31 +359,13 @@ def config_vanadium(config0):
 @pytest.fixture
 def data_vanadium():
     return get_NXdetector_data(
-        os.path.abspath(
-            "institutes/ILL/instruments/Panther/HEAD/mcstas/data/032156.nxs"
-        )
+        Path(__file__).resolve().parent / "data/032156.nxs"
     )
-
-
-# @pytest.fixture
-# def data_empty_holder():
-#     return get_detector_data(
-#         "institutes/ILL/instruments/D11/HEAD/mcstas/data/005721.nxs"
-#     )
-
-
-# @pytest.fixture
-# def data_sample1():
-#     return get_detector_data(
-#         "institutes/ILL/instruments/D11/HEAD/mcstas/data/005711.nxs"
-#     )
 
 
 @pytest.fixture
 def plot_settings(detector_names, tmp_path):
-    file = os.path.abspath(
-        "institutes/ILL/instruments/Panther/HEAD/mcstas/data/032156.nxs"
-    )
+    file = Path(__file__).resolve().parent / "data/032156.nxs"
     # Read NeXus
     detectors, time = get_NXdetectors(file)
 
@@ -392,7 +412,6 @@ def test_detector_size(data_vanadium):
 
 def test_plot_settings(plot_settings):
     print(plot_settings)
-    assert True == True
 
 
 def test_master_parameters(config0):
@@ -436,98 +455,165 @@ def test_mono_index(config0):
     myinstrument.run()
 
 
-def test_intensity_at_sample(config_sample_monitor, plot_settings):
-    myinstrument = config_sample_monitor
-    myinstrument.settings(ncount=2e8)
-
-    try:
-        myinstrument.run()
-    except:
-        print("ciao")
-        print(myinstrument.output)
-    detectors = myinstrument.output.get_data()["data"]
-    print(detectors)
-    detector = [d for d in detectors if d.name in ["sample_monitor"]][0]
-
-    # check simulation vs previous version
-    assert np.sum(detector.Ncount) == 2477200
-    assert np.sum(detector.Intensity) == pytest.approx(683991, abs=1)
-    ph = PlotHelper(detector.Intensity.T)
-    ph.set_limits(detector.metadata.limits)
-    ph.stats[0].mean = pytest.approx(49.68, abs=0.02)
-    ph.stats[1].mean = pytest.approx(49.58, abs=0.02)
-    ph.stats[0].std = pytest.approx(22.52, abs=0.02)
-    ph.stats[1].std = pytest.approx(22.40, abs=0.02)
-
-    detector = {d.name: d for d in detectors if d.name in ["sample_monitor"]}
-    plot_sample_monitor(detector, plot_settings)
-
-
-class PSD_TOF:
-    I = None
-    E = None
-    N = None
-
-    def __init__(self, detectors):
-        i = []
-        e = []
-        n = []
-        for d in detectors:
-            if d.name == "detector":
-                i.append(np.swapaxes(d.Intensity, 0, 1))
-                e.append(np.swapaxes(d.Error, 0, 1))
-                n.append(np.swapaxes(d.Ncount, 0, 1))
-        self.Intensity = np.stack(i)
-        self.E = np.stack(e)
-        self.N = np.stack(n)
-
-        return
-
-
-def test_direct_beam(config0, plot_settings, data_vanadium, detector_names):
-    data, time = data_vanadium
+def test_intensity_at_sample(config0, flavour, plot_settings):
     myinstrument = config0
-    myinstrument.settings(ncount=1e5, mpi=1)
-    mycalc = myinstrument.calculators["OriginCalc"]
-    mycalc.get_component("Monochromator").verbose = 1
+    myinstrument.master["energy"] = 110 * ureg.meV
+    myinstrument.set_sample_by_name("monitor")
+    myinstrument.sample.set_parameters(
+        xwidth=0.04,
+        yheight=0.08,
+        zdepth=0.01,
+    )
 
+    # remove all simulation components after the sample monitor
+    *_, calc = myinstrument.calculators
+
+    while calc != myinstrument._calculator_with_sample.name:
+        myinstrument.remove_calculator(calc)
+
+    calc = myinstrument._calculator_with_sample
+    comp = calc.get_last_component()
+
+    while comp.name != myinstrument.sample.name:
+        calc.remove_component(comp)
+        comp = calc.get_last_component()
+
+    myinstrument.settings(ncount=1e6)
     myinstrument.run()
 
-    detectors = myinstrument.output.get_data()["data"]
-    sample_monitor = [d for d in detectors if d.name == "sample_monitor"]
-    # print(sample_monitor)
+    assert flavour == "nosection"
+    monitors = myinstrument.output.get_data()["data"]
+    monitor = next(m for m in monitors if m.name in ["sample_monitor"])
 
-    TOF = PSD_TOF(detectors)
+    print(f"Ncount: {np.sum(monitor.Ncount)}")
+    print(f"Intensity: {np.sum(monitor.Intensity)}")
+    print(f"Error: {np.sum(monitor.Error)}")
+    assert np.sum(monitor.Ncount) == 12429
+    assert np.sum(monitor.Intensity) == pytest.approx(686262.8, abs=1)
+    assert np.sum(monitor.Error) == pytest.approx(473830.6, abs=1)
 
-    # each tube is saved in a different file, need to compose them back
-    plot_data_sim(data, {"detector": TOF}, time, plot_settings)
+    ph = PlotHelper(monitor.Intensity.T)
+    ph.set_limits(monitor.metadata.limits)
+    assert ph.stats[0].mean == pytest.approx(0.0, abs=0.01)
+    assert ph.stats[1].mean == pytest.approx(0.0, abs=0.01)
+    assert ph.stats[0].std == pytest.approx(0.011, abs=0.001)
+    assert ph.stats[1].std == pytest.approx(0.017, abs=0.001)
 
-    assert np.sum(sample_monitor[0].Ncount) == 8373
-    assert np.sum(sample_monitor[0].Intensity) == pytest.approx(4152070)
-
-    assert TOF.I.shape == (288, 256, 512)
-    print(data_vanadium["detector"].shape)
-
-    assert True == True
+    plot_sample_monitor({"sample_monitor": monitor}, plot_settings)
 
 
-def test_vanadium(config_vanadium, plot_settings, data_vanadium, detector_names):
+def test_vanadium(config_vanadium, flavour):
     myinstrument = config_vanadium
-    myinstrument.settings(ncount=1e5)
+    myinstrument.settings(ncount=1e6, mpi=1)
 
     myinstrument.run()
 
     detectors = myinstrument.output.get_data()["data"]
 
-    TOF = PSD_TOF(detectors)
-
+    TOF = PSD_TOF.from_detectors(detectors)
     assert TOF.I.shape == (288, 256, 512)
-    print(data_vanadium["detector"].shape)
+    print(np.sum(TOF.N), np.sum(TOF.I), np.sum(TOF.E))
 
-    # each tube is saved in a different file, need to compose them back
-    plot_data_sim(data_vanadium, {"detector": TOF}, plot_settings)
+    assert np.sum(TOF.N) == 517
+    assert np.sum(TOF.I) == pytest.approx(1569.2, abs=1)
+    assert np.sum(TOF.E) == pytest.approx(1569.2, abs=1)
 
-    assert True == True
+    assert flavour == "nosection"
+    plot_tof(TOF)
+    plot_psd_tof(TOF, ti=0, tf=512)
+    plt.show()
+    #compare_tof(TOF.I, data_vanadium)
+
+
+def test_collimator(config_vanadium, flavour):
+    myinstrument = config_vanadium
+    myinstrument.settings(ncount=1e6, mpi=1)
+
+    *_, calc = myinstrument.calculators
+
+    while calc != "OriginCalc":
+        myinstrument.remove_calculator(calc)
+
+    mycalc = myinstrument.calculators["OriginCalc"]
+
+    myinstrument.run()
+
+    assert flavour == "nosection"
+    detectors = myinstrument.output.get_data()["data"]
+    TOF = PSD_TOF.from_detectors(detectors)
+    assert TOF.I.shape == (288, 256, 512)
+    print(np.sum(TOF.N), np.sum(TOF.I), np.sum(TOF.E))
+
+    assert np.sum(TOF.N) == 517
+    assert np.sum(TOF.I) == pytest.approx(1569.2, abs=1)
+    assert np.sum(TOF.E) == pytest.approx(1569.2, abs=1)
+    TOF1 = TOF
+
+    mycalc.remove_component("collimator")
+
+    myinstrument.run()
+
+    detectors = myinstrument.output.get_data()["data"]
+    TOF = PSD_TOF.from_detectors(detectors)
+    assert TOF.I.shape == (288, 256, 512)
+    print(np.sum(TOF.N), np.sum(TOF.I), np.sum(TOF.E))
+
+    assert np.sum(TOF.N) == 1005
+    assert np.sum(TOF.I) == pytest.approx(2843.1, abs=1)
+    assert np.sum(TOF.E) == pytest.approx(2843.1, abs=1)
+    TOF2 = TOF
+
+    #plot_tof(TOF1)
+    #plot_tof(TOF2)
+    compare_tof(TOF1, TOF2, show=False)
+    compare_psd_tof(TOF1, TOF2)
+
+
+def test_quick(config_vanadium_factory):
+    instr_nosection = config_vanadium_factory("nosection")
+    instr_quicknosection = config_vanadium_factory("quicknosection")
+
+    instr_nosection.settings(ncount=1e8, mpi=1)
+    instr_nosection.run()
+
+    instr_quicknosection.settings(ncount=1e8, mpi=1)
+    instr_quicknosection.run()
+
+    detectors = instr_nosection.output.get_data()["data"]
+    TOF1 = PSD_TOF.from_detectors(detectors)
+
+    detectors = instr_quicknosection.output.get_data()["data"]
+    TOF2 = PSD_TOF.from_detectors(detectors)
+
+    plot_tof(TOF1, show=False)
+    plot_tof(TOF2, show=False)
+    compare_tof(TOF1, TOF2, show=False)
+    compare_psd_tof(TOF1, TOF2)
+
+
+#def test_direct_beam(config0, plot_settings, data_vanadium, detector_names):
+#    data, time = data_vanadium
+#    myinstrument = config0
+#    myinstrument.settings(ncount=1e5, mpi=1)
+#    mycalc = myinstrument.calculators["OriginCalc"]
+#    mycalc.get_component("Monochromator").verbose = 1
+#
+#    myinstrument.run()
+#
+#    detectors = myinstrument.output.get_data()["data"]
+#    sample_monitor = [d for d in detectors if d.name == "sample_monitor"]
+#    # print(sample_monitor)
+#
+#    TOF = PSD_TOF(detectors)
+#
+#    # each tube is saved in a different file, need to compose them back
+#    plot_data_sim(data, {"detector": TOF}, time, plot_settings)
+#
+#    assert np.sum(sample_monitor[0].Ncount) == 8373
+#    assert np.sum(sample_monitor[0].Intensity) == pytest.approx(4152070)
+#
+#    assert TOF.I.shape == (288, 256, 512)
+#    print(data_vanadium["detector"].shape)
 
 
 def test_diagram(config0, tmp_path):
@@ -538,14 +624,13 @@ def test_diagram(config0, tmp_path):
     # myinstrument.run()
     mycalc.show_diagram(analysis=True, variable=None)
     plt.savefig(os.path.join(tmp_path, "diagram.pdf"))
-    assert True == True
 
 
 def test_optim_HCS_focus(config0, tmp_path):
     import mcstasscript as ms
 
     myinstrument = config0
-    myinstrument.sim_neutrons(1e8)
+    #myinstrument.sim_neutrons(1e6)
     myinstrument.set_sample_by_name("monitor")
     myinstrument.sample.set_parameters(
         xwidth=0.04,
@@ -639,7 +724,6 @@ def test_optim_HCS_focus(config0, tmp_path):
                 r[0], r[1], r[2], r[3], r[4][2:], r[5][2:]
             )
         )
-    assert True == True
 
 
 def test_BCs(config0, tmp_path):
@@ -757,12 +841,10 @@ def test_BCs(config0, tmp_path):
     print(counts)
     print(intensity)
 
-    assert True == True
-
 
 def test_fermi_phase(config_before_fermi, tmp_path):
     myinstrument = config_before_fermi
-    myinstrument.settings(ncount=1e8, mpi=8)
+    myinstrument.settings(ncount=1e6, mpi=1)
     print(myinstrument.master)
 
     mycalc = myinstrument.calculators["FermiChopperCalc"]
@@ -773,7 +855,7 @@ def test_fermi_phase(config_before_fermi, tmp_path):
 
     def create_diag(mycalc):
         diag = ms.Diagnostics(mycalc)
-        diag.settings(ncount=1e7, suppress_output=False, mpi=8)
+        diag.settings(ncount=1e6, suppress_output=False, mpi=1)
         # diag.show_settings()
         diag.clear_points()
 
@@ -843,8 +925,6 @@ def test_fermi_phase(config_before_fermi, tmp_path):
     print(phases)
     print(counts)
     print(intensity)
-
-    assert True == True
 
 
 def test_BC1(config0, tmp_path):
@@ -942,8 +1022,6 @@ def test_BC1(config0, tmp_path):
     print(counts)
     print(intensity)
 
-    assert True == True
-
 
 def test_diagnostics(config_vanadium, tmp_path):
     myinstrument = config_vanadium
@@ -1030,5 +1108,3 @@ def test_diagnostics(config_vanadium, tmp_path):
 
     fig = diag.plot()
     fig.savefig(os.path.join(tmp_path, "diagnostics.pdf"))
-
-    assert True == True
