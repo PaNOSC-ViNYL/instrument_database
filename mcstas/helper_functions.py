@@ -705,6 +705,8 @@ def plot_tof(
 def plot_multi_tof(
     psd_tofs: list[PSD_TOF],
     *,
+    tdelay: list[int] | None = None,
+    twidth: list[int] | None = None,
     show: bool = True,
     save: Path | str | None = None,
     log_scale: bool = False,
@@ -723,9 +725,14 @@ def plot_multi_tof(
     """
     fig, ax = plt.subplots()
 
+    mask = tdelay is not None and twidth is not None
+
     for i, psd_tof in enumerate(psd_tofs):
         monitor = psd_tof.get_dict()
         intensity, error, ncount = _get_monitor_data(monitor)
+
+        nt = intensity.shape[2]
+        bins = np.arange(nt)
 
         # Sum over both spatial dimensions
         intensity = np.sum(intensity, axis=(0, 1))
@@ -734,7 +741,7 @@ def plot_multi_tof(
         bins = np.arange(intensity.shape[0])
 
         ax.errorbar(
-            bins,
+            bins*twidth[i]/nt + tdelay[i] if mask else bins,
             intensity,
             yerr=error,
             fmt="-",
@@ -743,6 +750,12 @@ def plot_multi_tof(
         )
 
     ax.set_ylabel("Intensity")
+
+    if mask:
+        ax.set_xlabel("Time s")
+    else:
+        ax.set_xlabel("TOF bin")
+
     ax.legend()
 
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
@@ -753,6 +766,8 @@ def plot_multi_tof(
 def plot_tof_x(
     psd_tof: PSD_TOF,
     *,
+    tdelay: int | None = None,
+    twidth: int | None = None,
     show: bool = True,
     save: Path | str | None = None,
     log_scale: bool = False,
@@ -775,7 +790,8 @@ def plot_tof_x(
     intensity, error, ncount = _get_monitor_data(monitor)
 
     ## Sum over both spatial dimensions
-    bins = np.arange(intensity.shape[2])
+    nt = intensity.shape[2]
+    bins = np.arange(nt)
 
     # Heat map
     #data = np.sum(intensity, axis=1)
@@ -797,9 +813,11 @@ def plot_tof_x(
     cmap = plt.colormaps["viridis"]
     norm = plt.Normalize(0, intensity.shape[0] - 1)
 
+    mask = tdelay is not None and twidth is not None
+
     for i in range(intensity.shape[0]):
         ax.plot(
-            bins,
+            bins*twidth/nt + tdelay if mask else bins,
             np.sum(intensity[i, :, :], axis=0),
             color=cmap(norm(i)),
             alpha=0.6,
@@ -808,8 +826,12 @@ def plot_tof_x(
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     fig.colorbar(sm, ax=ax, label="X bin")
 
-    ax.set_xlabel("TOF bin")
     ax.set_ylabel("Intensity")
+
+    if mask:
+        ax.set_xlabel("Time s")
+    else:
+        ax.set_xlabel("TOF bin")
 
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
 
