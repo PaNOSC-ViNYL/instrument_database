@@ -25,9 +25,9 @@ class PSD_TOF:
                 i.append(np.swapaxes(d.Intensity, 0, 1))
                 e.append(np.swapaxes(d.Error, 0, 1))
                 n.append(np.swapaxes(d.Ncount, 0, 1))
-        I = np.stack(i)
-        E = np.stack(e)
-        N = np.stack(n)
+        I = np.stack(i, axis=1)
+        E = np.stack(e, axis=1)
+        N = np.stack(n, axis=1)
 
         return cls(I, E, N)
 
