@@ -10,7 +10,7 @@ from matplotlib.image import AxesImage
 from matplotlib.colors import LogNorm
 from matplotlib.widgets import Slider
 
-from psd_tof import PSD_TOF
+from .psd_tof import PSD_TOF
 
 class PlotHelper:
     """Class helper for comparison plots of two datasets for one 2D detector"""
@@ -600,12 +600,12 @@ def plot_2d_monitor(
 
     # Main 2D plot
     im = ax_2d.imshow(
-        intensity,
+        np.fliplr(intensity),
         origin="lower",
         aspect="auto", # must be auto if the window is resized
         interpolation="nearest",
         cmap="inferno",
-        extent=(0, nx, 0, ny),
+        extent=(nx, 0, 0, ny),
         vmin=np.nanmin(intensity),
         vmax=np.nanmax(intensity) if np.nanmax(intensity) > 0 else 1.0,
     )
@@ -680,10 +680,9 @@ def plot_tof(
     monitor = psd_tof.get_dict()
     intensity, error, ncount = _get_monitor_data(monitor)
 
-    n = intensity.ndim
     # Sum over both spatial dimensions to get the TOF distribution
-    intensity = np.sum(intensity, axis=tuple(range(0, n-1)))
-    error = np.sqrt(np.sum(error**2, axis=tuple(range(0, n-1))))
+    intensity = np.sum(intensity, axis=(0,1))
+    error = np.sqrt(np.sum(error**2, axis=(0,1)))
 
     bins = np.arange(0, intensity.shape[0])
 
@@ -697,6 +696,120 @@ def plot_tof(
         log_scale=None,
         orientation="horizontal",
     )
+
+    _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
+
+    return fig
+
+
+def plot_multi_tof(
+    psd_tofs: list[PSD_TOF],
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+) -> plt.Figure:
+    """
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over x and y.
+
+    In:
+    - psd_tofs: A list PSD_TOF instances.
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+
+    Out:
+    - fig: A Matplotlib figure
+    """
+    fig, ax = plt.subplots()
+
+    for i, psd_tof in enumerate(psd_tofs):
+        monitor = psd_tof.get_dict()
+        intensity, error, ncount = _get_monitor_data(monitor)
+
+        # Sum over both spatial dimensions
+        intensity = np.sum(intensity, axis=(0, 1))
+        error = np.sqrt(np.sum(error**2, axis=(0, 1)))
+
+        bins = np.arange(intensity.shape[0])
+
+        ax.errorbar(
+            bins,
+            intensity,
+            yerr=error,
+            fmt="-",
+            capsize=2,
+            label=psd_tof.label if hasattr(psd_tof, "label") else None,
+        )
+
+    ax.set_ylabel("Intensity")
+    ax.legend()
+
+    _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
+
+    return fig
+
+
+def plot_tof_x(
+    psd_tof: PSD_TOF,
+    *,
+    show: bool = True,
+    save: Path | str | None = None,
+    log_scale: bool = False,
+) -> plt.Figure:
+    """
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over y.
+
+    In:
+    - psd_tofs: A PSD_TOF instance.
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+
+    Out:
+    - fig: A Matplotlib figure
+    """
+    fig, ax = plt.subplots()
+
+    monitor = psd_tof.get_dict()
+    intensity, error, ncount = _get_monitor_data(monitor)
+
+    ## Sum over both spatial dimensions
+    bins = np.arange(intensity.shape[2])
+
+    # Heat map
+    #data = np.sum(intensity, axis=1)
+    #
+    #im = ax.imshow(
+    #    data,
+    #    aspect="auto",
+    #    origin="lower",
+    #    extent=[0, intensity.shape[2], 0, intensity.shape[0]],
+    #    cmap="viridis",
+    #)
+    #
+    #ax.set_xlabel("TOF bin")
+    #ax.set_ylabel("X bin")
+    #
+    #fig.colorbar(im, ax=ax, label="Intensity")
+
+    # Color map
+    cmap = plt.colormaps["viridis"]
+    norm = plt.Normalize(0, intensity.shape[0] - 1)
+
+    for i in range(intensity.shape[0]):
+        ax.plot(
+            bins,
+            np.sum(intensity[i, :, :], axis=0),
+            color=cmap(norm(i)),
+            alpha=0.6,
+        )
+
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+    fig.colorbar(sm, ax=ax, label="X bin")
+
+    ax.set_xlabel("TOF bin")
+    ax.set_ylabel("Intensity")
 
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
 
@@ -740,7 +853,7 @@ def compare_tof(
 def plot_psd_tof(
     psd_tof: PSD_TOF,
     *,
-    ti: int,
+    ti: int = 0,
     tf: int | None = None,
     show: bool = True,
     save: Path | str | None = None,

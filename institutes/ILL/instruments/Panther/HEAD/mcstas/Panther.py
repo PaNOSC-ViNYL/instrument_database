@@ -758,21 +758,21 @@ class Panther(McStasInstrumentBase):
             "detector_arm", "Arm", AT=0, RELATIVE=Sample_Out
         )
 
-        collimator = mycalculator.add_component(
-            "collimator", "Collimator_radial", AT=[0, 0, 0], RELATIVE=detector_arm
-        )
-        collimator.set_parameters(  # as reported in https://doi.org/10.1051/epjconf/202227202001
-            radius=0.434,
-            length=0.2,
-            nchan=9 * 32 + 8,
-            xwidth=0,
-            yheight=0.587,  # 2,
-            theta_min=-5,
-            theta_max=136,
-            nslit=1,
-            roc=0.02,
-            verbose=0,
-        )
+        #collimator = mycalculator.add_component(
+        #    "collimator", "Collimator_radial", AT=[0, 0, 0], RELATIVE=detector_arm
+        #)
+        #collimator.set_parameters(  # as reported in https://doi.org/10.1051/epjconf/202227202001
+        #    radius=0.434,
+        #    length=0.2,
+        #    nchan=9 * 32 + 8,
+        #    xwidth=0,
+        #    yheight=0.587,  # 2,
+        #    theta_min=-5,
+        #    theta_max=136,
+        #    nslit=1,
+        #    roc=0.02,
+        #    verbose=0,
+        #)
 
         # ------------------------------------------------------------
         mycalculator, detector_arm = self.add_new_section("DetectorCalc", detector_arm)
