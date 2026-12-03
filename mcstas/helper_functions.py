@@ -661,6 +661,10 @@ def plot_2d_monitor(
 def plot_tof(
     psd_tof: PSD_TOF,
     *,
+    tdelay: float | None = None,
+    twidth: float | None = None,
+    ti: float | None = None,
+    tf: float | None = None,
     show: bool = True,
     save: Path | str | None = None,
     log_scale: bool = False,
@@ -670,6 +674,9 @@ def plot_tof(
         
     In: 
     - psd_tof: PSD_TOF instance.
+    - tdelay: Mcstas tdelay in s.
+    - tdwidth: Mcstas twidth in s.
+    - ti, tf: The time range is from ti to tf.
     - show: Displays the figure if True.
     - save: Path to save the figure. Thie figure is not saved by default.
     - log_scale: Uses log scale if True.
@@ -697,6 +704,13 @@ def plot_tof(
         orientation="horizontal",
     )
 
+    if mask:
+        ax.set_xlabel("Time s")
+    else:
+        ax.set_xlabel("TOF bin")
+
+    ax.set_xlim(ti, tf)
+
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
 
     return fig
@@ -705,8 +719,10 @@ def plot_tof(
 def plot_multi_tof(
     psd_tofs: list[PSD_TOF],
     *,
-    tdelay: list[int] | None = None,
-    twidth: list[int] | None = None,
+    tdelay: list[float] | None = None,
+    twidth: list[float] | None = None,
+    ti: float | None = None,
+    tf: float | None = None,
     show: bool = True,
     save: Path | str | None = None,
     log_scale: bool = False,
@@ -716,6 +732,9 @@ def plot_multi_tof(
 
     In:
     - psd_tofs: A list PSD_TOF instances.
+    - tdelay: Mcstas tdelay in s for each PSD_TOF instance.
+    - tdwidth: Mcstas twidth in s for each PSD_TOF instance.
+    - ti, tf: The time range is from ti to tf.
     - show: Displays the figure if True.
     - save: Path to save the figure. Thie figure is not saved by default.
     - log_scale: Uses log scale if True.
@@ -756,6 +775,7 @@ def plot_multi_tof(
     else:
         ax.set_xlabel("TOF bin")
 
+    ax.set_xlim(ti, tf)
     ax.legend()
 
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
@@ -766,8 +786,10 @@ def plot_multi_tof(
 def plot_tof_x(
     psd_tof: PSD_TOF,
     *,
-    tdelay: int | None = None,
-    twidth: int | None = None,
+    tdelay: float | None = None,
+    twidth: float | None = None,
+    ti: float | None = None,
+    tf: float | None = None,
     show: bool = True,
     save: Path | str | None = None,
     log_scale: bool = False,
@@ -777,6 +799,9 @@ def plot_tof_x(
 
     In:
     - psd_tofs: A PSD_TOF instance.
+    - tdelay: Mcstas tdelay in s.
+    - tdwidth: Mcstas twidth in s.
+    - ti, tf: The time range is from ti to tf.
     - show: Displays the figure if True.
     - save: Path to save the figure. Thie figure is not saved by default.
     - log_scale: Uses log scale if True.
@@ -833,6 +858,8 @@ def plot_tof_x(
     else:
         ax.set_xlabel("TOF bin")
 
+    ax.set_xlim(ti, tf)
+
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
 
     return fig
@@ -842,10 +869,29 @@ def compare_tof(
     psd_tof1: PSD_TOF,
     psd_tof2: PSD_TOF,
     *,
+    tdelay: float | None = None,
+    twidth: float | None = None,
+    ti: float | None = None,
+    tf: float | None = None,
     show: bool = True,
     save: Path | str | None = None,
 ) -> plt.Figure:
+    """
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over y.
 
+    In:
+    - psd_tof1: A PSD_TOF instance.
+    - psd_tof2: A PSD_TOF instance.
+    - tdelay: Mcstas tdelay in s, must be the same for the 2 PSD_TOF instances.
+    - tdwidth: Mcstas twidth in s, must be the same for the 2 PSD_TOF instances.
+    - ti, tf: The time range is from ti to tf.
+    - show: Displays the figure if True.
+    - save: Path to save the figure. Thie figure is not saved by default.
+    - log_scale: Uses log scale if True.
+
+    Out:
+    - fig: A Matplotlib figure
+    """
     monitor1 = psd_tof1.get_dict()
     monitor2 = psd_tof2.get_dict()
 
@@ -864,6 +910,10 @@ def compare_tof(
 
     fig = plot_tof(
         PSD_TOF(difference, error, np.zeros_like(difference)),
+        tdelay=tdelay,
+        twidth=twidth,
+        ti=ti,
+        tf=tf,
         show=show,
         save=save,
         log_scale=False,
