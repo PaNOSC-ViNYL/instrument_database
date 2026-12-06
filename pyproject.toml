@@ -23,6 +23,7 @@ instrumentdatabaseapi = { path = "./instrumentDataBaseAPI"}
 [tool.pixi.tasks]
 deps_libpyvinyl = { cmd = [ "pip", "install", "--no-deps", "--force-reinstall", "git+https://github.com/PaNOSC-ViNYL/libpyvinyl.git@hash2#egg=libpyvinyl" ], description="Update libpyvinyl with custom branch" }
 deps = { cmd = [ "pip", "install", "--no-deps", "--force-reinstall", "git+https://github.com/PaNOSC-ViNYL/McStasScript.git@custom_component_dir#egg=mcstasscript" ], description="Update mcstasscript with custom branch", depends-on=["deps_libpyvinyl"] }
+install_kernel = { cmd = [ "python", "-m", "ipykernel", "install", "--user", "--name=dt", "--display-name", "dt"], description="Install the custom kernel" }
 
 [tool.pixi.dependencies]
 mcstas = ">3.6.5,<3.7"
@@ -30,3 +31,5 @@ ipykernel = ">=7.2.0"
 pytest = ">=9.0.2,<10"
 pytest_check = ">=2.7.6,<3"
 notebook = ">=7.5.5,<8"
+qt-wayland = ">=5.15.15,<6"
+jupytext = ">=1.19.7,<2"
