@@ -579,18 +579,18 @@ def plot_2d_monitor(
 ) -> plt.Figure:
     """
     Fig from a McStasScript Monitor_nd 2D (x, y) monitor in 2D.
-        
-    In: 
+
+    In:
     - monitor: Monitor data, a dict with 3 entries: 'Intensity', 'Error', 'Ncount'.
     Each of them is a 2D Numpy array of shape (n_bins_x, n_bins_y).
     - show: Displays the figure if True.
     - save: Path to save the figure. Thie figure is not saved by default.
     - log_scale: Uses log scale if True.
     - marginals: Add x and y projections if True.
-    
+
     Out:
     - fig: A Matplotlib figure
-    """ 
+    """
     intensity, error, ncount = _get_monitor_data(monitor)
     ny, nx = intensity.shape
 
@@ -671,8 +671,8 @@ def plot_tof(
 ) -> plt.Figure:
     """
     Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over x and y.
-        
-    In: 
+
+    In:
     - psd_tof: PSD_TOF instance.
     - tdelay: Mcstas tdelay in s.
     - tdwidth: Mcstas twidth in s.
@@ -680,12 +680,15 @@ def plot_tof(
     - show: Displays the figure if True.
     - save: Path to save the figure. Thie figure is not saved by default.
     - log_scale: Uses log scale if True.
-    
+
     Out:
     - fig: A Matplotlib figure
-    """ 
+    """
     monitor = psd_tof.get_dict()
     intensity, error, ncount = _get_monitor_data(monitor)
+
+
+    mask = tdelay is not None and twidth is not None
 
     # Sum over both spatial dimensions to get the TOF distribution
     intensity = np.sum(intensity, axis=(0,1))
@@ -931,11 +934,11 @@ def plot_psd_tof(
     save: Path | str | None = None,
     log_scale: bool = False,
     marginals: bool = True,
-) -> plt.Figure: 
+) -> plt.Figure:
     """
     Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over the time frame ti to tf.
-        
-    In: 
+
+    In:
     - psd_tof: PSD_TOF instance.
     - ti: Index of the first time frame used.
     - tf: Index of the first time frame not used (ti:tf).
@@ -943,10 +946,10 @@ def plot_psd_tof(
     - save: Path to save the figure. Thie figure is not saved by default.
     - log_scale: Uses log scale if True.
     - marginals: Add x and y projections if True.
-    
+
     Out:
     - fig: A Matplotlib figure
-    """ 
+    """
     monitor = psd_tof.get_dict()
     intensity, error, ncount = _get_monitor_data(monitor)
 

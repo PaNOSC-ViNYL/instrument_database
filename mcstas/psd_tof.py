@@ -1,6 +1,12 @@
 import numpy as np
 
 class PSD_TOF:
+    """
+    Class storing a 3D numpy array for
+    - intensity
+    - uncertainty
+    - MC neutrons
+    """
     I = None
     E = None
     N = None

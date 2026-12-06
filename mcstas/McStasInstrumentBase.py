@@ -461,6 +461,7 @@ class McStasInstrumentBase(Instrument):
             self.master[mastername].add_links(links)
         self.master[mastername] = self.master[mastername].value
 
+
     def sample_focus(self, xwidth, yheight, zdistance):
         # if xwidth is None or yheight is None or zdistance is None:
         if not (isinstance(xwidth, int) or isinstance(xwidth, float)):
@@ -626,7 +627,10 @@ class McStasInstrumentBase(Instrument):
         d: float = None,
         th: float = 0,
     ) -> None:
-        """Method to add a sample holder"""
+        """Method to add a sample holder
+           material: [QUARTZ]
+           shape: [SPHERE, CYLINDER, BOX]
+        """
 
         mycalculator = self._calculator_with_sample
         if material is None or shape is None:
@@ -746,7 +750,10 @@ class McStasInstrumentBase(Instrument):
     def set_sample_by_name(self, name: str) -> None:
         """Set the sample component
         Always put a sample relative to the _sample_arm and after the _sample_arm component
-        In case of an Sqw sample, a parameter Sqw_file is added"""
+        In case of an Sqw sample, a parameter Sqw_file is added
+
+        To have the list of implemented samples check the 'samples' attribute
+        """
         # print(f"Setting sample to: {name}")
         mycalculator = self._calculator_with_sample
 
