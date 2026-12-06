@@ -8,3 +8,7 @@ libpyvinyl/
 .pixi/*
 !.pixi/config.toml
 doc/
+OriginCalc-*
+OriginCalc.c
+OriginCalc.instr
+OriginCalc.out

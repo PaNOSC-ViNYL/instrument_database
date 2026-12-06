@@ -263,7 +263,8 @@ class Panther(McStasInstrumentBase):
         mono_index.add_option('"pg"', True)
         mono_index.add_option('"cu"', True)
         mono_index.add_option(['"{}"'.format(m[0]) for m in monochromators], True)
-        self.add_parameter_to_master(mono_index.name, mycalculator, mono_index)
+        if not _start_from_Fermi:
+            self.add_parameter_to_master(mono_index.name, mycalculator, mono_index)
 
         # gnuplot> lambda(x) = sqrt(81.80421/x)
         # gnuplot> angle(x,d) = 2*asin(lambda(x)/2/d)*180/pi
@@ -359,6 +360,8 @@ class Panther(McStasInstrumentBase):
         Ei.add_interval(7.5, 130, True)
         Ei.add_option(20, False)
         self.add_parameter_to_master("energy", mycalculator, Ei)
+        self.master["energy"].add_interval(7.5, 130, True)
+        self.master["energy"].add_option(20, False)
 
         # The energy resolution varies between 3.8 and 5.7% of the i of
         # the incoming energy for the pyrolytic graphite
@@ -869,7 +872,7 @@ class Panther(McStasInstrumentBase):
             #+ "tdelay+={L1c}/neutron_velocity;".format(
             #    L1c=distances["L1c"] if not _start_from_Fermi else 0.0
             #)  # in simulation time is not nesessarely calculated from fermi
-            + "tdelay = {} + t_elastic_peak - elp*dtau*1e-8;\n".format(t_at_fermi)
+            + "if(tdelay<=0) tdelay = {} + t_elastic_peak - elp*dtau*1e-8;\n".format(t_at_fermi)
             + 'printf("twidth sim = %.2f\\n", twidth*1e6);\n'
             + 'printf("tdelay sim = %.2f\\n", tdelay*1e6);'
             + 'printf("TOF = %.2e\\n", t_elastic_peak+{L1c}/neutron_velocity);\n'.format(
