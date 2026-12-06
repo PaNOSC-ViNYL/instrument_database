@@ -729,6 +729,7 @@ def plot_multi_tof(
     show: bool = True,
     save: Path | str | None = None,
     log_scale: bool = False,
+    norm: bool = False,
 ) -> plt.Figure:
     """
     Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over x and y.
@@ -760,12 +761,14 @@ def plot_multi_tof(
         intensity = np.sum(intensity, axis=(0, 1))
         error = np.sqrt(np.sum(error**2, axis=(0, 1)))
 
+        maxintensity = intensity.max()
+
         bins = np.arange(intensity.shape[0])
 
         ax.errorbar(
             bins*twidth[i]/nt + tdelay[i] if mask else bins,
-            intensity,
-            yerr=error,
+            intensity if norm is False else intensity / maxintensity,
+            yerr=error if norm is False else error / maxintensity,
             fmt="-",
             capsize=2,
             label=psd_tof.label if hasattr(psd_tof, "label") else None,
