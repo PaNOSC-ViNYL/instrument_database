@@ -33,6 +33,7 @@ from copy import deepcopy
 from instrumentdatabaseapi import instrumentdatabaseapi as API
 from mcstas.psd_tof import PSD_TOF
 from mcstas.helper_functions import plot_tof, plot_psd_tof, plot_multi_tof, plot_tof_y, get_time_info
+import mcstasscript as ms
 
 import pint
 ureg = pint.get_application_registry()
@@ -195,7 +196,10 @@ instr.run()
 # %%
 # get the result of the simulation
 detectors = instr.output.get_data()["data"]
-#
+print(detectors)
+# %%
+ms.make_sub_plot(detectors[1:2])
+# %%
 tof = PSD_TOF.from_detectors(detectors)
 
 # %% [markdown]
@@ -216,6 +220,7 @@ plot_psd_tof(tof);
 plot_tof(tof);
 
 # %%
+# Simple plot of multiple time-of-flight distributions (integrated over x and y)
 plot_multi_tof([tof, PSD_TOF(tof.I*1.2, tof.E, tof.N)]);
 
 # %%
@@ -294,6 +299,7 @@ plot_psd_tof(tof);
 
 # %% [markdown]
 # # Instrument parameters
+# ## Master parameters
 # The instrument description provides some "high-level" instrument parameters the user can play with.
 # These parameters are accessible from the instrument interface:
 
@@ -312,6 +318,7 @@ except ValueError as err:
 instr.master["energy"]= 19 * ureg.meV
 instr.master["chopper_rpm"] = 9000
 instr.master["tdelay"]=1958e-6
+instr.master["tdelay"]=0
 instr.master["twidth"]=3333e-6
 
 # %%
@@ -330,181 +337,22 @@ plot_tof(tof);
 
 
 # %% [markdown]
-# # Effect of the time delay
-# The tdelay parameter is automatically calculated if its value is 0.
-# The calculation puts the elastic peak position to the time channel indicated by the _elp_ calculator parameter (a low level parameter).
+# ## Calculator parameters
+# %%
+print(instr.master)
+for calc_name in instr.calculators:
+    mycalc = instr.calculators[calc_name]
+    print(mycalc.parameters)
+
 
 # %%
-del instr
-
-instr = deepcopy(saved_instr)
-instr.master["energy"]= 19 * ureg.meV
-instr.master["chopper_rpm"] = 9000
-#instr.master["tdelay"]=1958e-6
-twidth = 3333e-6
-instr.master["twidth"]=twidth
-l_tof_tdelay = []
-for tdelay in [0, 1800e-6,2000e-6,2100e-6]:
-    instr.master["tdelay"]=tdelay
-    instr.run()
-
-    detectors = instr.output.get_data()["data"]
-    tof = PSD_TOF.from_detectors(detectors)
-    #tdelay, twidth = get_time_info(detectors[0])
-    tof.tdelay, tof.twidth = tdelay, twidth
-    tof.label = f"tdelay: {tdelay * 1e3} us"
-    l_tof_tdelay.append(tof)
+instr.calculators["OriginCalc"].parameters["elp"]=120
+instr.run()
 
 # %%
-plot_multi_tof(l_tof_tdelay);
+# get the result of the simulation
+detectors = instr.output.get_data()["data"]
+#
+tof_elp2 = PSD_TOF.from_detectors(detectors)
 
-# %% [markdown]
-# # Effect of the twidth (time frame)
-# If set to 0, the twidth is automatically calculated based on the rotation speed of the fermi chopper rotation speed.
-
-# %%
-del instr
-
-instr = deepcopy(saved_instr)
-instr.master["energy"]= 19 * ureg.meV
-instr.master["chopper_rpm"] = 9000
-instr.master["tdelay"]=1958e-6
-twidth = 3333e-6
-instr.master["twidth"]=twidth
-l_tof_twidth = []
-for twidth in [0, 1000e-6,2500e-6,4000e-6]:
-    instr.master["twidth"]=twidth
-    instr.run()
-
-    detectors = instr.output.get_data()["data"]
-    tof = PSD_TOF.from_detectors(detectors)
-    #tdelay, twidth = get_time_info(detectors[0])
-    tof.tdelay, tof.twidth = tdelay, twidth
-    tof.label = f"twidth: {twidth * 1e3} us"
-    l_tof_twidth.append(tof)
-
-# %%
-plot_multi_tof(l_tof_twidth);
-
-# %% [markdown] jp-MarkdownHeadingCollapsed=false
-# # Effect of the Fermi Chopper speed
-
-# %%
-#instr = deepcopy(saved_instr)
-instr = repo.load(institute="ILL", instrument="Panther", version="HEAD", simulation_program="mcstas", flavour="nosection", dep=False)
-instr.set_sample_by_name("vanadium")
-instr.sample_shape("cylinder", r=0.01, h=0.04, th=0.001)
-instr.sample_holder(None, None)
-instr.settings(ncount=1e8, run_path=tmpdir, mpi=5, seed=4215631554)
-
-Ei = 19
-l_tof_rpm = []
-for rpm in [6000, 9000, 12000]:
-    instr.master["energy"] = Ei * ureg.meV
-    instr.master["chopper_rpm"] = rpm
-    instr.run()
-
-    detectors = instr.output.get_data()["data"]
-    tof = PSD_TOF.from_detectors(detectors)
-    tdelay, twidth = get_time_info(detectors[0])
-    tof.tdelay, tof.twidth = tdelay, twidth
-    tof.label = f"RPM: {rpm}"
-    l_tof_rpm.append(tof)
-
-# %%
-ti=0.006
-tf=0.0067
-tdelay=[tof.tdelay for tof in l_tof_rpm]
-twidth=[tof.twidth for tof in l_tof_rpm]
-
-plot_multi_tof(
-    l_tof_rpm,
-    ti=ti,
-    tf=tf,
-    tdelay=tdelay,
-    twidth=twidth,
-    save="multi_no_collimator.png",
-);
-
-tof = l_tof_rpm[0]
-plot_tof_y(
-    tof,
-    ti=ti,
-    tf=tf,
-    tdelay=tof.tdelay,
-    twidth=tof.twidth,
-    save="x_no_collimator.png",
-);
-
-# %% [markdown] editable=true slideshow={"slide_type": ""}
-# # Effect of the Fermi Chopper speed
-
-# %%
-instr = deepcopy(saved_fullinstr)
-instr.master["tdelay"]=0.005
-instr.master["twidth"]=0.003
-Ei = 19
-l_tof_ratio = []
-for ratio in [0.5, 1, 2, 3, 5]:
-    instr.master["energy"] = Ei * ureg.meV
-    instr.master["chopper_ratio"] = ratio
-    instr.run()
-
-    detectors = instr.output.get_data()["data"]
-    tof = PSD_TOF.from_detectors(detectors)
-    tdelay, twidth = get_time_info(detectors[0])
-    tof.tdelay, tof.twidth = tdelay, twidth
-    tof.label = f"Ei: {Ei}, ratio: {ratio}"
-    l_tof_ratio.append(tof)
-
-# %%
-ti=0.006
-tf=0.0067
-
-tdelay=[tof.tdelay for tof in l_tof_ratio]
-twidth=[tof.twidth for tof in l_tof_ratio]
-
-plot_multi_tof(
-    l_tof_ratio,
-    ti=ti,
-    tf=tf,
-    tdelay=tdelay,
-    twidth=twidth,
-    save="multi_no_collimator.png",
-);
-
-tof = l_tof_ratio[0]
-plot_tof_y(
-    tof,
-    ti=ti,
-    tf=tf,
-    tdelay=tof.tdelay,
-    twidth=tof.twidth,
-    save="x_no_collimator.png",
-);
-
-# %% [markdown]
-# # Effect of the incident neutron energy
-
-# %%
-instr = deepcopy(saved_instr)
-ratio = 1.0
-l_Ei = [10, 15, 19, 30, 50, 76.11, 90, 130]
-l_tof_ei = []
-for Ei in l_Ei:
-    instr.master["chopper_ratio"] = ratio
-    instr.master["energy"] = Ei * ureg.meV
-    instr.run()
-    print(instr.master)
-
-    detectors = instr.output.get_data()["data"]
-    tof = PSD_TOF.from_detectors(detectors)
-    tdelay, twidth = get_time_info(detectors[0])
-    tof.tdelay, tof.twidth = tdelay, twidth
-    tof.label = f"Ei: {Ei}, ratio: {ratio}"
-    l_tof_ei.append(tof)
-
-# %%
-plot_multi_tof(l_tof_ei);
-
-# %%
+plot_multi_tof([tof,tof_elp2]);
