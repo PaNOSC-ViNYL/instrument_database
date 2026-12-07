@@ -12,7 +12,7 @@
 #     name: dt
 # ---
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # # Notebook setup
 
 # %%
@@ -48,7 +48,7 @@ def get_time_info(detector):
 # The instrument database API + helper functions
 from instrumentdatabaseapi import instrumentdatabaseapi as API
 from mcstas.psd_tof import PSD_TOF
-from mcstas.helper_functions import plot_tof, plot_psd_tof, plot_multi_tof, plot_tof_x
+from mcstas.helper_functions import plot_tof, plot_psd_tof, plot_multi_tof, plot_tof_y
 
 import pint
 ureg = pint.get_application_registry()
@@ -58,7 +58,7 @@ ureg = pint.get_application_registry()
 tmpdir = Path(".")
 assert tmpdir.is_dir()
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # # Instrument database API
 
 # %% [markdown]
@@ -150,10 +150,10 @@ instr.set_instrument_base_dir(str(tmpdir))
 # seed: seeding of the random number generator (McStas is a Monte Carlo simulation program!)
 instr.settings(ncount=1e7, run_path=tmpdir, mpi=1, seed=4215631554)
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # # Helper functions/methods provided by the "instrument database"
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # #### Sample setup
 
 # %% [markdown]
@@ -196,7 +196,7 @@ fullinstr.sample_holder(None, None)
 saved_fullinstr = deepcopy(fullinstr)
 
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # #### Run simulation
 
 # %% [markdown]
@@ -205,7 +205,7 @@ saved_fullinstr = deepcopy(fullinstr)
 # %%
 instr.run()
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # #### Plot
 
 # %%
@@ -225,15 +225,26 @@ tof.I.shape
 
 # %%
 # simple plot of the detector image (intensity integrated over the time dimension)
-print(plot_psd_tof(tof))
+plot_psd_tof(tof);
 
-# %% [markdown]  jp-MarkdownHeadingCollapsed=true
+# %%
+# Simple plot of the time of flight (intensity integrated over the spacial dimensions)
+plot_tof(tof);
+
+# %%
+plot_multi_tof([tof, PSD_TOF(tof.I*1.1, tof.E, tof.N)]);
+
+# %%
+# Simple plot of the time of flight (intensity integrated over the x axis)
+plot_tof_y(tof);
+
+# %% [markdown]
 # # Instrument description (components)
 
 # %%
 for calc_name in instr.calculators:
     mycalc = instr.calculators[calc_name]
-    print(mycalc.show_components())
+    mycalc.show_components()
     #print(mycalc.parameters)
 
 # %%
@@ -291,13 +302,13 @@ detectors = ex1_3_instr.output.get_data()["data"]
 #
 tof = PSD_TOF.from_detectors(detectors)
 # simple plot of the detector image (intensity integrated over the time dimension)
-print(plot_psd_tof(tof, show=False))
+plot_psd_tof(tof);
 
 # %%
 #del tof
 #del ex1_3_instr
 
-# %% [markdown]  jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # # Instrument parameters
 # The instrument description provides some "high-level" instrument parameters the user can play with.
 # These parameters are accessible from the instrument interface:
@@ -328,16 +339,13 @@ detectors = instr.output.get_data()["data"]
 #
 tof = PSD_TOF.from_detectors(detectors)
 
-print(plot_psd_tof(tof))
+plot_psd_tof(tof);
 
 # %%
-print(plot_multi_tof([tof,]))
+plot_multi_tof([tof,]);
 
 
-# %%
-
-
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # # Effect of the time delay
 # The tdelay parameter is automatically calculated if its value is 0.
 # The calculation puts the elastic peak position to the time channel indicated by the _elp_ calculator parameter (a low level parameter).
@@ -364,21 +372,21 @@ for tdelay in [0, 1800e-6,2000e-6,2100e-6]:
     l_tof_tdelay.append(tof)
 
 # %%
-#ti=0.0025
-#tf=0.0030
-#tdelay=[tof.tdelay for tof in l_tof_ratio]
-#twidth=[tof.twidth for tof in l_tof_ratio]
+ti=0.0053
+tf=0.0061
+tdelay=[tof.tdelay for tof in l_tof_ratio]
+twidth=[tof.twidth for tof in l_tof_ratio]
 
 plot_multi_tof(
     l_tof_tdelay,
-    #ti=ti,
-    #tf=tf,
-    #tdelay=tdelay,
-    #twidth=twidth,
+    ti=ti,
+    tf=tf,
+    tdelay=tdelay,
+    twidth=twidth,
     #save="multi_no_collimator.png",
 );
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=true
+# %% [markdown]
 # # Effect of the twidth (time frame)
 # If set to 0, the twidth is automatically calculated based on the rotation speed of the fermi chopper rotation speed.
 
@@ -404,27 +412,22 @@ for twidth in [0, 1000e-6,2500e-6,4000e-6]:
     l_tof_twidth.append(tof)
 
 # %%
-#ti=0.0025
-#tf=0.0030
 #tdelay=[tof.tdelay for tof in l_tof_ratio]
 #twidth=[tof.twidth for tof in l_tof_ratio]
 
 plot_multi_tof(
     l_tof_twidth,
-    #ti=ti,
-    #tf=tf,
     #tdelay=tdelay,
     #twidth=twidth,
     #save="multi_no_collimator.png",
 );
 
-# %% [markdown]  jp-MarkdownHeadingCollapsed=false
+# %% [markdown] jp-MarkdownHeadingCollapsed=false
 # # Effect of the Fermi Chopper speed
 
 # %%
 #instr = deepcopy(saved_instr)
 instr = repo.load(institute="ILL", instrument="Panther", version="HEAD", simulation_program="mcstas", flavour="nosection", dep=False)
-instr.set_sample_by_name("vanadium")
 instr.set_sample_by_name("vanadium")
 instr.sample_shape("cylinder", r=0.01, h=0.04, th=0.001)
 instr.sample_holder(None, None)
@@ -460,7 +463,7 @@ plot_multi_tof(
 );
 
 tof = l_tof_rpm[0]
-plot_tof_x(
+plot_tof_y(
     tof,
     ti=ti,
     tf=tf,
@@ -491,10 +494,8 @@ for ratio in [0.5, 1, 2, 3]:
     l_tof_ratio.append(tof)
 
 # %%
-ti=0.0025
-tf=0.0030
 ti=0.006
-tf=0.007
+tf=0.0067
 
 tdelay=[tof.tdelay for tof in l_tof_ratio]
 twidth=[tof.twidth for tof in l_tof_ratio]
@@ -509,7 +510,7 @@ plot_multi_tof(
 );
 
 tof = l_tof_ratio[0]
-plot_tof_x(
+plot_tof_y(
     tof,
     ti=ti,
     tf=tf,

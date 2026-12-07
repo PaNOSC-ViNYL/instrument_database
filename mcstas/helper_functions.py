@@ -771,7 +771,7 @@ def plot_multi_tof(
             yerr=error if norm is False else error / maxintensity,
             fmt="-",
             capsize=2,
-            label=psd_tof.label if hasattr(psd_tof, "label") else None,
+            label=psd_tof.label if hasattr(psd_tof, "label") else "_nolegend_",
         )
 
     ax.set_ylabel("Intensity")
@@ -789,7 +789,7 @@ def plot_multi_tof(
     return fig
 
 
-def plot_tof_x(
+def plot_tof_y(
     psd_tof: PSD_TOF,
     *,
     tdelay: float | None = None,
@@ -801,7 +801,7 @@ def plot_tof_x(
     log_scale: bool = False,
 ) -> plt.Figure:
     """
-    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over y.
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over x.
 
     In:
     - psd_tofs: A PSD_TOF instance.
@@ -824,22 +824,6 @@ def plot_tof_x(
     nt = intensity.shape[2]
     bins = np.arange(nt)
 
-    # Heat map
-    #data = np.sum(intensity, axis=1)
-    #
-    #im = ax.imshow(
-    #    data,
-    #    aspect="auto",
-    #    origin="lower",
-    #    extent=[0, intensity.shape[2], 0, intensity.shape[0]],
-    #    cmap="viridis",
-    #)
-    #
-    #ax.set_xlabel("TOF bin")
-    #ax.set_ylabel("X bin")
-    #
-    #fig.colorbar(im, ax=ax, label="Intensity")
-
     # Color map
     cmap = plt.colormaps["viridis"]
     norm = plt.Normalize(0, intensity.shape[0] - 1)
@@ -855,7 +839,7 @@ def plot_tof_x(
         )
 
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
-    fig.colorbar(sm, ax=ax, label="X bin")
+    fig.colorbar(sm, ax=ax, label="Y bin")
 
     ax.set_ylabel("Intensity")
 
@@ -883,7 +867,7 @@ def compare_tof(
     save: Path | str | None = None,
 ) -> plt.Figure:
     """
-    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over y.
+    Fig from a McStasScript Cyl_TOF detector (x, y, t) monitor summed over x and y.
 
     In:
     - psd_tof1: A PSD_TOF instance.
