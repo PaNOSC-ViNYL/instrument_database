@@ -1,3 +1,4 @@
+import re
 from scipy.stats import norm
 import copy
 
@@ -368,6 +369,21 @@ def stat(data):
     my, stdy = vv(data, 1)
 
     return (mx, my, stdx, stdy)
+
+
+def get_time_info(detector):
+    path = Path(detector.get_data_location() + "/detector_000.dat")
+
+    with open(path, "r") as f:
+        output = f.read()
+
+    match = re.search(r"#\s*Param:\s*tdelay\s*=\s*([0-9.eE+-]+)", output)
+    tdelay = float(match.group(1))
+
+    match = re.search(r"#\s*Param:\s*twidth\s*=\s*([0-9.eE+-]+)", output)
+    twidth = float(match.group(1))
+
+    return tdelay, twidth
 
 
 def _save_fig(fig: plt.Figure, path: Path | str):
@@ -771,7 +787,7 @@ def plot_multi_tof(
             yerr=error if norm is False else error / maxintensity,
             fmt="-",
             capsize=2,
-            label=psd_tof.label if hasattr(psd_tof, "label") else "_nolegend_",
+            label=psd_tof.label if hasattr(psd_tof, "label") else None,
         )
 
     ax.set_ylabel("Intensity")
@@ -782,7 +798,9 @@ def plot_multi_tof(
         ax.set_xlabel("TOF bin")
 
     ax.set_xlim(ti, tf)
-    ax.legend()
+
+    if any(hasattr(psd_tof, "label") for psd_tof in psd_tofs):
+        ax.legend()
 
     _finalize_figure(fig, show=show, save=save, log_scale=log_scale)
 

@@ -28,27 +28,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 from copy import deepcopy
 
-def get_time_info(detector):
-    path = Path(detector.get_data_location() + "/detector_000.dat")
-
-    import re
-
-    with open(path, "r") as f:
-        output = f.read()
-
-    match = re.search(r"#\s*Param:\s*tdelay\s*=\s*([0-9.eE+-]+)", output)
-    tdelay = float(match.group(1))
-
-    match = re.search(r"#\s*Param:\s*twidth\s*=\s*([0-9.eE+-]+)", output)
-    twidth = float(match.group(1))
-
-    return tdelay, twidth
-
 # %%
 # The instrument database API + helper functions
 from instrumentdatabaseapi import instrumentdatabaseapi as API
 from mcstas.psd_tof import PSD_TOF
-from mcstas.helper_functions import plot_tof, plot_psd_tof, plot_multi_tof, plot_tof_y
+from mcstas.helper_functions import plot_tof, plot_psd_tof, plot_multi_tof, plot_tof_y, get_time_info
 
 import pint
 ureg = pint.get_application_registry()
@@ -356,7 +340,7 @@ del instr
 instr = deepcopy(saved_instr)
 instr.master["energy"]= 19 * ureg.meV
 instr.master["chopper_rpm"] = 9000
-instr.master["tdelay"]=1958e-6
+#instr.master["tdelay"]=1958e-6
 twidth = 3333e-6
 instr.master["twidth"]=twidth
 l_tof_tdelay = []
@@ -372,19 +356,7 @@ for tdelay in [0, 1800e-6,2000e-6,2100e-6]:
     l_tof_tdelay.append(tof)
 
 # %%
-ti=0.0053
-tf=0.0061
-tdelay=[tof.tdelay for tof in l_tof_ratio]
-twidth=[tof.twidth for tof in l_tof_ratio]
-
-plot_multi_tof(
-    l_tof_tdelay,
-    ti=ti,
-    tf=tf,
-    tdelay=tdelay,
-    twidth=twidth,
-    #save="multi_no_collimator.png",
-);
+plot_multi_tof(l_tof_tdelay, ti=60, tf=180);
 
 # %% [markdown]
 # # Effect of the twidth (time frame)
@@ -412,15 +384,7 @@ for twidth in [0, 1000e-6,2500e-6,4000e-6]:
     l_tof_twidth.append(tof)
 
 # %%
-#tdelay=[tof.tdelay for tof in l_tof_ratio]
-#twidth=[tof.twidth for tof in l_tof_ratio]
-
-plot_multi_tof(
-    l_tof_twidth,
-    #tdelay=tdelay,
-    #twidth=twidth,
-    #save="multi_no_collimator.png",
-);
+plot_multi_tof(l_tof_twidth);
 
 # %% [markdown] jp-MarkdownHeadingCollapsed=false
 # # Effect of the Fermi Chopper speed
