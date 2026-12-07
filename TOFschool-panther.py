@@ -28,6 +28,22 @@ import numpy as np
 import matplotlib.pyplot as plt
 from copy import deepcopy
 
+def get_time_info(detector):
+    path = Path(detector.get_data_location() + "/detector_000.dat")
+
+    import re
+
+    with open(path, "r") as f:
+        output = f.read()
+
+    match = re.search(r"#\s*Param:\s*tdelay\s*=\s*([0-9.eE+-]+)", output)
+    tdelay = float(match.group(1))
+
+    match = re.search(r"#\s*Param:\s*twidth\s*=\s*([0-9.eE+-]+)", output)
+    twidth = float(match.group(1))
+
+    return tdelay, twidth
+
 # %%
 # The instrument database API + helper functions
 from instrumentdatabaseapi import instrumentdatabaseapi as API
@@ -168,6 +184,18 @@ instr.sample_holder(None, None)
 # I'll save this configuration for later.
 saved_instr = deepcopy(instr)
 
+# %%
+# I'll save the same configuration with the full instrument for later
+fullinstr = repo.load(institute="ILL", instrument="Panther", version="HEAD", simulation_program="mcstas", flavour="nosection", dep=False)
+fullinstr.set_instrument_base_dir(str(tmpdir))
+fullinstr.settings(ncount=1e8, run_path=tmpdir, mpi=5, seed=4215631554)
+fullinstr.set_sample_by_name("vanadium")
+fullinstr.sample_shape("cylinder", r=0.01, h=0.04, th=0.001)
+fullinstr.sample_holder(None, None)
+
+saved_fullinstr = deepcopy(fullinstr)
+
+
 # %% [markdown] jp-MarkdownHeadingCollapsed=true
 # #### Run simulation
 
@@ -307,24 +335,9 @@ print(plot_multi_tof([tof,]))
 
 
 # %%
-def get_time_info(detector):
-    path = Path(detector.get_data_location() + "/detector_000.dat")
-
-    import re
-
-    with open(path, "r") as f:
-        output = f.read()
-
-    match = re.search(r"#\s*Param:\s*tdelay\s*=\s*([0-9.eE+-]+)", output)
-    tdelay = float(match.group(1))
-
-    match = re.search(r"#\s*Param:\s*twidth\s*=\s*([0-9.eE+-]+)", output)
-    twidth = float(match.group(1))
-
-    return tdelay, twidth
 
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=false
+# %% [markdown] jp-MarkdownHeadingCollapsed=true
 # # Effect of the time delay
 # The tdelay parameter is automatically calculated if its value is 0.
 # The calculation puts the elastic peak position to the time channel indicated by the _elp_ calculator parameter (a low level parameter).
@@ -365,7 +378,7 @@ plot_multi_tof(
     #save="multi_no_collimator.png",
 );
 
-# %% [markdown] jp-MarkdownHeadingCollapsed=false
+# %% [markdown] jp-MarkdownHeadingCollapsed=true
 # # Effect of the twidth (time frame)
 # If set to 0, the twidth is automatically calculated based on the rotation speed of the fermi chopper rotation speed.
 
@@ -405,14 +418,21 @@ plot_multi_tof(
     #save="multi_no_collimator.png",
 );
 
-# %% [markdown] editable=true slideshow={"slide_type": ""}
+# %% [markdown]  jp-MarkdownHeadingCollapsed=false
 # # Effect of the Fermi Chopper speed
 
 # %%
-instr = deepcopy(saved_instr)
+#instr = deepcopy(saved_instr)
+instr = repo.load(institute="ILL", instrument="Panther", version="HEAD", simulation_program="mcstas", flavour="nosection", dep=False)
+instr.set_sample_by_name("vanadium")
+instr.set_sample_by_name("vanadium")
+instr.sample_shape("cylinder", r=0.01, h=0.04, th=0.001)
+instr.sample_holder(None, None)
+instr.settings(ncount=1e8, run_path=tmpdir, mpi=5, seed=4215631554)
+
 Ei = 19
 l_tof_rpm = []
-for rpm in [5000, 9000, 12000]:
+for rpm in [6000, 9000, 12000]:
     instr.master["energy"] = Ei * ureg.meV
     instr.master["chopper_rpm"] = rpm
     instr.run()
@@ -427,11 +447,11 @@ for rpm in [5000, 9000, 12000]:
 # %%
 ti=0.0025
 tf=0.0030
-tdelay=[tof.tdelay for tof in l_tof_ratio]
-twidth=[tof.twidth for tof in l_tof_ratio]
+tdelay=[tof.tdelay for tof in l_tof_rpm]
+twidth=[tof.twidth for tof in l_tof_rpm]
 
 plot_multi_tof(
-    l_tof_ratio,
+    l_tof_rpm,
     ti=ti,
     tf=tf,
     tdelay=tdelay,
@@ -439,7 +459,7 @@ plot_multi_tof(
     save="multi_no_collimator.png",
 );
 
-tof = l_tof_ratio[0]
+tof = l_tof_rpm[0]
 plot_tof_x(
     tof,
     ti=ti,
@@ -453,10 +473,12 @@ plot_tof_x(
 # # Effect of the Fermi Chopper speed
 
 # %%
-instr = deepcopy(saved_instr)
+instr = deepcopy(saved_fullinstr)
+instr.master["tdelay"]=0.005
+instr.master["twidth"]=0.003
 Ei = 19
 l_tof_ratio = []
-for ratio in range(1,3):
+for ratio in [0.5, 1, 2, 3]:
     instr.master["energy"] = Ei * ureg.meV
     instr.master["chopper_ratio"] = ratio
     instr.run()
@@ -471,6 +493,9 @@ for ratio in range(1,3):
 # %%
 ti=0.0025
 tf=0.0030
+ti=0.006
+tf=0.007
+
 tdelay=[tof.tdelay for tof in l_tof_ratio]
 twidth=[tof.twidth for tof in l_tof_ratio]
 
