@@ -314,7 +314,7 @@ class Panther(McStasInstrumentBase):
         chopper_ratio = mycalculator.add_parameter(
             "double", "chopper_ratio", comment="", unit="", value=1
         )
-        chopper_ratio.add_option([1, 2, 3], True)
+        #chopper_ratio.add_option([1, 2, 3], True)
         self.add_parameter_to_master(chopper_ratio.name, mycalculator, chopper_ratio)
 
         if not _start_from_Fermi:
