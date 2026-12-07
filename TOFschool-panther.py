@@ -216,7 +216,7 @@ plot_psd_tof(tof);
 plot_tof(tof);
 
 # %%
-plot_multi_tof([tof, PSD_TOF(tof.I*1.1, tof.E, tof.N)]);
+plot_multi_tof([tof, PSD_TOF(tof.I*1.2, tof.E, tof.N)]);
 
 # %%
 # Simple plot of the time of flight (intensity integrated over the x axis)
@@ -326,7 +326,7 @@ tof = PSD_TOF.from_detectors(detectors)
 plot_psd_tof(tof);
 
 # %%
-plot_multi_tof([tof,]);
+plot_tof(tof);
 
 
 # %% [markdown]
@@ -356,7 +356,7 @@ for tdelay in [0, 1800e-6,2000e-6,2100e-6]:
     l_tof_tdelay.append(tof)
 
 # %%
-plot_multi_tof(l_tof_tdelay, ti=60, tf=180);
+plot_multi_tof(l_tof_tdelay);
 
 # %% [markdown]
 # # Effect of the twidth (time frame)
@@ -412,8 +412,8 @@ for rpm in [6000, 9000, 12000]:
     l_tof_rpm.append(tof)
 
 # %%
-ti=0.0025
-tf=0.0030
+ti=0.006
+tf=0.0067
 tdelay=[tof.tdelay for tof in l_tof_rpm]
 twidth=[tof.twidth for tof in l_tof_rpm]
 
@@ -445,7 +445,7 @@ instr.master["tdelay"]=0.005
 instr.master["twidth"]=0.003
 Ei = 19
 l_tof_ratio = []
-for ratio in [0.5, 1, 2, 3]:
+for ratio in [0.5, 1, 2, 3, 5]:
     instr.master["energy"] = Ei * ureg.meV
     instr.master["chopper_ratio"] = ratio
     instr.run()
