@@ -356,3 +356,31 @@ detectors = instr.output.get_data()["data"]
 tof_elp2 = PSD_TOF.from_detectors(detectors)
 
 plot_multi_tof([tof,tof_elp2]);
+
+# %% [markdown]
+# # Sqw sample
+# This sample have been stolen from https://github.com/kkaryos/SFN_TOF_INS_School/
+# %%
+instr = deepcopy(saved_instr)
+instr.set_sample_by_name("sqw")
+instr.master["sqw_file"]='"SQW.dat"'
+# %%
+instr.master
+# %%
+instr.sample
+# %%
+instr.sample.show_parameters()
+# %%
+instr.sample.rho = 0.05
+# %%
+instr.run()
+# %%
+# get the result of the simulation
+detectors = instr.output.get_data()["data"]
+#
+tof = PSD_TOF.from_detectors(detectors)
+
+# %%
+plot_psd_tof(tof);
+
+plot_tof(tof);
